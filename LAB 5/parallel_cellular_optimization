@@ -1,0 +1,92 @@
+
+import numpy as np
+from sklearn.datasets import load_digits
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import accuracy_score
+from sklearn.neighbors import KNeighborsClassifier
+
+# Load handwritten digit dataset
+digits = load_digits()
+X = digits.data
+y = digits.target
+
+# Split dataset
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
+
+# Create a cellular grid of candidate patterns
+grid_size = 10
+grid = np.random.uniform(0, 1, (grid_size, grid_size))
+
+# Initialize candidate patterns using training samples
+patterns = []
+for digit in range(10):
+    pattern = X_train[y_train == digit].mean(axis=0)
+    patterns.append(pattern)
+
+patterns = np.array(patterns)
+
+# Similarity calculation
+def similarity(input_pattern, candidate):
+    distance = np.linalg.norm(input_pattern - candidate)
+    return 1 / (1 + distance)
+
+# Parallel cellular optimization
+def recognize(input_pattern, iterations=10):
+    scores = np.zeros(10)
+
+    # Initial matching scores
+    for i in range(10):
+        scores[i] = similarity(input_pattern, patterns[i])
+
+    # Arrange scores in a cellular grid
+    cells = scores.reshape(2, 5)
+
+    for _ in range(iterations):
+        new_cells = cells.copy()
+
+        # Update using neighbouring cells
+        for i in range(2):
+            for j in range(5):
+                neighbors = []
+
+                for di, dj in [
+                    (-1, 0), (1, 0), (0, -1), (0, 1)
+                ]:
+                    ni, nj = i + di, j + dj
+
+                    if 0 <= ni < 2 and 0 <= nj < 5:
+                        neighbors.append(cells[ni, nj])
+
+                if neighbors:
+                    new_cells[i, j] = (
+                        0.7 * cells[i, j] +
+                        0.3 * np.mean(neighbors)
+                    )
+
+        cells = new_cells
+
+    return np.argmax(cells)
+
+# Test pattern recognition
+predictions = []
+
+for sample in X_test:
+    predictions.append(recognize(sample))
+
+accuracy = accuracy_score(y_test, predictions)
+
+print("Parallel Cellular Optimization")
+print("--------------------------------")
+print("Total test samples:", len(X_test))
+print("Recognized samples:", sum(
+    np.array(predictions) == y_test
+))
+print("Pattern Recognition Accuracy:",
+      round(accuracy * 100, 2), "%")
+
+# Recognize one sample
+sample_index = 0
+print("\nActual Digit:", y_test[sample_index])
+print("Predicted Digit:", predictions[sample_index])
