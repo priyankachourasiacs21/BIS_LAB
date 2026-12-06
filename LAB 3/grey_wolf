@@ -1,0 +1,135 @@
+
+import numpy as np
+from sklearn.datasets import load_iris
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.metrics import accuracy_score
+
+# Load dataset
+data = load_iris()
+X, y = data.data, data.target
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42, stratify=y
+)
+
+# GWO parameters
+N_WOLVES = 5
+MAX_ITER = 10
+
+# Hyperparameter boundaries
+# [max_depth, min_samples_split, min_samples_leaf]
+lower = np.array([1, 2, 1])
+upper = np.array([15, 20, 10])
+
+# Cache fitness evaluations
+fitness_cache = {}
+
+# Convert continuous wolf position into valid parameters
+def decode(position):
+    return (
+        int(np.clip(round(position[0]), 1, 15)),
+        int(np.clip(round(position[1]), 2, 20)),
+        int(np.clip(round(position[2]), 1, 10))
+    )
+
+# Fitness function: minimize 1 - accuracy
+def fitness(position):
+    params = decode(position)
+
+    if params not in fitness_cache:
+        model = DecisionTreeClassifier(
+            max_depth=params[0],
+            min_samples_split=params[1],
+            min_samples_leaf=params[2],
+            random_state=42
+        )
+
+        model.fit(X_train, y_train)
+        predictions = model.predict(X_test)
+
+        acc = accuracy_score(y_test, predictions)
+        fitness_cache[params] = 1 - acc
+
+    return fitness_cache[params]
+
+# Initialize wolves
+wolves = np.random.uniform(
+    lower, upper, (N_WOLVES, 3)
+)
+
+best_position = None
+best_score = float("inf")
+
+# Grey Wolf Optimization
+for iteration in range(MAX_ITER):
+
+    scores = np.array([fitness(wolf) for wolf in wolves])
+
+    # Identify alpha, beta and delta
+    sorted_indices = np.argsort(scores)
+
+    alpha = wolves[sorted_indices[0]].copy()
+    beta = wolves[sorted_indices[1]].copy()
+    delta = wolves[sorted_indices[2]].copy()
+
+    if scores[sorted_indices[0]] < best_score:
+        best_score = scores[sorted_indices[0]]
+        best_position = alpha.copy()
+
+    # Decrease parameter a from 2 to 0
+    a = 2 - 2 * iteration / MAX_ITER
+
+    # Update wolf positions
+    new_wolves = []
+
+    for wolf in wolves:
+        candidates = []
+
+        for leader in [alpha, beta, delta]:
+            r1 = np.random.rand(3)
+            r2 = np.random.rand(3)
+
+            A = 2 * a * r1 - a
+            C = 2 * r2
+
+            D = np.abs(C * leader - wolf)
+            X = leader - A * D
+
+            candidates.append(X)
+
+        new_position = np.mean(candidates, axis=0)
+        new_position = np.clip(new_position, lower, upper)
+
+        new_wolves.append(new_position)
+
+    wolves = np.array(new_wolves)
+
+    print(
+        "Iteration:", iteration + 1,
+        "Best Accuracy:", round(1 - best_score, 4)
+    )
+
+# Decode best hyperparameters
+best_params = decode(best_position)
+
+# Train final model
+best_model = DecisionTreeClassifier(
+    max_depth=best_params[0],
+    min_samples_split=best_params[1],
+    min_samples_leaf=best_params[2],
+    random_state=42
+)
+
+best_model.fit(X_train, y_train)
+predictions = best_model.predict(X_test)
+
+final_accuracy = accuracy_score(y_test, predictions)
+
+print("\nBest Hyperparameters:")
+print("Max Depth:", best_params[0])
+print("Min Samples Split:", best_params[1])
+print("Min Samples Leaf:", best_params[2])
+
+print("Final Model Accuracy:", round(final_accuracy, 4))
+print("Fitness Evaluations:", len(fitness_cache))
