@@ -1,0 +1,189 @@
+
+import numpy as np
+
+from sklearn.model_selection import train_test_split
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.metrics import accuracy_score
+
+np.random.seed(42)
+
+# STEP 1: Generate student performance dataset
+N = 500
+
+study_hours = np.random.randint(1, 11, N)
+attendance = np.random.randint(40, 101, N)
+previous_marks = np.random.randint(30, 101, N)
+assignments = np.random.randint(1, 11, N)
+
+X = np.column_stack((
+    study_hours,
+    attendance,
+    previous_marks,
+    assignments
+))
+
+# Generate performance categories
+score = (
+    0.30 * study_hours +
+    0.25 * (attendance / 10) +
+    0.30 * (previous_marks / 10) +
+    0.15 * assignments
+)
+
+y = np.where(
+    score >= 7.5, 2,
+    np.where(score >= 5.5, 1, 0)
+)
+
+# 0 = Low, 1 = Medium, 2 = High
+
+# Split dataset
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2,
+    random_state=42, stratify=y
+)
+
+# STEP 2: Initialize PSO parameters
+NUM_PARTICLES = 5
+ITERATIONS = 10
+
+W = 0.7
+C1 = 1.5
+C2 = 1.5
+
+lower = np.array([1, 2, 1])
+upper = np.array([15, 20, 10])
+
+# Cache fitness evaluations
+fitness_cache = {}
+
+# Convert particle position into hyperparameters
+def decode(position):
+    return (
+        int(np.clip(round(position[0]), 1, 15)),
+        int(np.clip(round(position[1]), 2, 20)),
+        int(np.clip(round(position[2]), 1, 10))
+    )
+
+# STEP 3 and 4: Evaluate particle fitness
+def fitness(position):
+    params = decode(position)
+
+    if params not in fitness_cache:
+        model = DecisionTreeClassifier(
+            max_depth=params[0],
+            min_samples_split=params[1],
+            min_samples_leaf=params[2],
+            random_state=42
+        )
+
+        model.fit(X_train, y_train)
+        predictions = model.predict(X_test)
+
+        acc = accuracy_score(y_test, predictions)
+        fitness_cache[params] = acc
+
+    return fitness_cache[params]
+
+# Initialize particle positions and velocities
+positions = np.random.uniform(
+    lower, upper, (NUM_PARTICLES, 3)
+)
+
+velocities = np.random.uniform(
+    -1, 1, (NUM_PARTICLES, 3)
+)
+
+# Initialize personal best
+pbest = positions.copy()
+pbest_scores = np.array([fitness(p) for p in positions])
+
+# Initialize global best
+best_index = np.argmax(pbest_scores)
+gbest = pbest[best_index].copy()
+gbest_score = pbest_scores[best_index]
+
+# STEP 5 and 6: Update velocities and positions
+for iteration in range(ITERATIONS):
+
+    for i in range(NUM_PARTICLES):
+
+        r1 = np.random.rand(3)
+        r2 = np.random.rand(3)
+
+        # Velocity update
+        velocities[i] = (
+            W * velocities[i]
+            + C1 * r1 * (pbest[i] - positions[i])
+            + C2 * r2 * (gbest - positions[i])
+        )
+
+        # Position update
+        positions[i] = positions[i] + velocities[i]
+
+        positions[i] = np.clip(
+            positions[i], lower, upper
+        )
+
+        # Evaluate new position
+        current_score = fitness(positions[i])
+
+        # Update personal best
+        if current_score > pbest_scores[i]:
+            pbest[i] = positions[i].copy()
+            pbest_scores[i] = current_score
+
+        # Update global best
+        if current_score > gbest_score:
+            gbest = positions[i].copy()
+            gbest_score = current_score
+
+    print(
+        "Iteration:", iteration + 1,
+        "Best Accuracy:", round(gbest_score, 4)
+    )
+
+# STEP 7: Output best solution
+best_params = decode(gbest)
+
+print("\nBest Hyperparameters:")
+print("Max Depth:", best_params[0])
+print("Min Samples Split:", best_params[1])
+print("Min Samples Leaf:", best_params[2])
+
+# Train final model
+final_model = DecisionTreeClassifier(
+    max_depth=best_params[0],
+    min_samples_split=best_params[1],
+    min_samples_leaf=best_params[2],
+    random_state=42
+)
+
+final_model.fit(X_train, y_train)
+
+predictions = final_model.predict(X_test)
+
+print("\nFinal Model Accuracy:",
+      round(accuracy_score(y_test, predictions), 4))
+
+# Predict performance of new students
+new_students = np.array([
+    [9, 95, 90, 9],
+    [5, 75, 65, 6],
+    [2, 50, 40, 3]
+])
+
+results = final_model.predict(new_students)
+
+labels = {
+    0: "Low Performance",
+    1: "Medium Performance",
+    2: "High Performance"
+}
+
+print("\nStudent Performance Predictions:")
+
+for i, result in enumerate(results):
+    print("Student", i + 1, ":", labels[result])
+
+print("\nFitness Evaluations:", len(fitness_cache))
