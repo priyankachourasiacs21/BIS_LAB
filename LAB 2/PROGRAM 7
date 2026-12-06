@@ -1,0 +1,102 @@
+
+import random
+from sklearn.datasets import load_iris
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.model_selection import train_test_split
+from sklearn.metrics import accuracy_score
+
+# Load dataset
+data = load_iris()
+X = data.data
+y = data.target
+
+X_train, X_test, y_train, y_test = train_test_split(
+    X, y, test_size=0.2, random_state=42
+)
+
+# Parameters
+POP_SIZE = 10
+GENERATIONS = 20
+MUTATION_RATE = 0.1
+
+# Generate a chromosome with 3 genes
+def create_chromosome():
+    return [random.randint(1, 10),
+            random.randint(2, 10),
+            random.randint(1, 5)]
+
+# Gene expression: decode genes into hyperparameters
+def express(chromosome):
+    return {
+        "max_depth": chromosome[0],
+        "min_samples_split": chromosome[1],
+        "min_samples_leaf": chromosome[2]
+    }
+
+# Evaluate fitness using model accuracy
+def fitness(chromosome):
+    params = express(chromosome)
+
+    model = DecisionTreeClassifier(
+        **params, random_state=42
+    )
+    model.fit(X_train, y_train)
+
+    predictions = model.predict(X_test)
+    return accuracy_score(y_test, predictions)
+
+# Selection: choose the better parent
+def selection(population):
+    a, b = random.sample(population, 2)
+    return a if fitness(a) > fitness(b) else b
+
+# Crossover: exchange genes
+def crossover(parent1, parent2):
+    point = random.randint(1, 2)
+    child = parent1[:point] + parent2[point:]
+    return child
+
+# Mutation: randomly change a gene
+def mutation(chromosome):
+    if random.random() < MUTATION_RATE:
+        i = random.randint(0, 2)
+
+        if i == 0:
+            chromosome[i] = random.randint(1, 10)
+        elif i == 1:
+            chromosome[i] = random.randint(2, 10)
+        else:
+            chromosome[i] = random.randint(1, 5)
+
+    return chromosome
+
+# Initialize population
+population = [create_chromosome() for _ in range(POP_SIZE)]
+
+# Genetic algorithm
+for generation in range(GENERATIONS):
+
+    new_population = []
+
+    for _ in range(POP_SIZE):
+        parent1 = selection(population)
+        parent2 = selection(population)
+
+        child = crossover(parent1, parent2)
+        child = mutation(child)
+
+        new_population.append(child)
+
+    population = new_population
+
+    best = max(population, key=fitness)
+
+    print("Generation:", generation + 1,
+          "Best Accuracy:", round(fitness(best), 4))
+
+# Final best solution
+best = max(population, key=fitness)
+
+print("\nBest Chromosome:", best)
+print("Best Hyperparameters:", express(best))
+print("Best Accuracy:", fitness(best))
