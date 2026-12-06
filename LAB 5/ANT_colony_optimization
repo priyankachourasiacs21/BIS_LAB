@@ -1,1 +1,125 @@
 
+
+import numpy as np
+import random
+
+# 1. Define the network (routers and link costs)
+network = {
+    0: {1: 4, 2: 2},
+    1: {0: 4, 2: 1, 3: 5},
+    2: {0: 2, 1: 1, 3: 8, 4: 10},
+    3: {1: 5, 2: 8, 4: 2, 5: 6},
+    4: {2: 10, 3: 2, 5: 3},
+    5: {3: 6, 4: 3}
+}
+
+# 2. Initialize ACO parameters
+num_ants = 10
+iterations = 50
+
+alpha = 1.0       # Importance of pheromone
+beta = 2.0        # Importance of link cost
+rho = 0.5         # Pheromone evaporation rate
+Q = 100           # Pheromone deposit constant
+
+source = 0
+destination = 5
+
+# Initialize pheromone on every available link
+pheromone = {}
+
+for node in network:
+    for neighbor in network[node]:
+        pheromone[(node, neighbor)] = 1.0
+
+# 3. Construct a route for each ant
+def construct_route():
+    route = [source]
+    visited = {source}
+    current = source
+    total_cost = 0
+
+    while current != destination:
+        candidates = [
+            node for node in network[current]
+            if node not in visited
+        ]
+
+        if not candidates:
+            return None, float("inf")
+
+        probabilities = []
+
+        for next_node in candidates:
+            cost = network[current][next_node]
+
+            # Heuristic value: inverse of link cost
+            heuristic = 1.0 / cost
+
+            value = (
+                pheromone[(current, next_node)] ** alpha
+                * heuristic ** beta
+            )
+
+            probabilities.append(value)
+
+        probabilities = np.array(probabilities)
+        probabilities = probabilities / probabilities.sum()
+
+        next_node = random.choices(
+            candidates, weights=probabilities, k=1
+        )[0]
+
+        total_cost += network[current][next_node]
+        route.append(next_node)
+        visited.add(next_node)
+        current = next_node
+
+    return route, total_cost
+
+
+# 4. Update pheromone trails
+best_route = None
+best_cost = float("inf")
+
+# 5. Iterate
+for iteration in range(iterations):
+
+    ant_solutions = []
+
+    for ant in range(num_ants):
+        route, cost = construct_route()
+
+        if route is not None:
+            ant_solutions.append((route, cost))
+
+            if cost < best_cost:
+                best_cost = cost
+                best_route = route
+
+    # Pheromone evaporation
+    for edge in pheromone:
+        pheromone[edge] *= (1 - rho)
+
+    # Pheromone deposit based on route quality
+    for route, cost in ant_solutions:
+        deposit = Q / cost
+
+        for i in range(len(route) - 1):
+            edge = (route[i], route[i + 1])
+            reverse_edge = (route[i + 1], route[i])
+
+            pheromone[edge] += deposit
+            pheromone[reverse_edge] += deposit
+
+# 6. Display best solution
+print("ANT COLONY OPTIMIZATION - NETWORK ROUTING")
+print("------------------------------------------")
+
+print("Source Router:", source)
+print("Destination Router:", destination)
+
+print("Best Route:",
+      " -> ".join("R" + str(node) for node in best_route))
+
+print("Minimum Network Cost:", best_cost)
